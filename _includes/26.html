@@ -801,7 +801,7 @@ function instruction(raw){
   return out(a.join(/строк|line/.test(q)?'\n':', '));
  }
 }
-const labels26={reading:'Цитаты из файла',order:'Order · логика',logic:'Логика',math:'Точные вычисления',geo:'География',facts:'Справочник',format:'Форматирование',memory:'Память',code:'Пример кода',trace:'Разбор Python',help:'Справка',uncertain:'Уточнение'};
+const labels26={dialog:'Диалог',reading:'Цитаты из файла',order:'Order · логика',logic:'Логика',math:'Точные вычисления',geo:'География',facts:'Справочник',format:'Форматирование',memory:'Память',code:'Пример кода',trace:'Разбор Python',help:'Справка',uncertain:'Уточнение'};
 // Recover only the latest relevant artifact, within the current chat's reset boundary.
 function nexoContext(chat, kind) {
   const turns = chat.turns || [];
@@ -816,7 +816,113 @@ function nexoCodeFollowup(raw) {
   return /^(?:а |теперь |and |now )*(?:на |in )?(?:python|питоне|javascript|js|пайтоне|только код|only code)[?!.]*$/.test(tidy(raw));
 }
 
+function nexoGreeting(raw){
+ const s=raw.trim().replace(/^[👋😊🙂😀\uFE0F\s]+/u,'');
+ const m=s.match(/^(?:(?:nexo(?: ai)?|нексо|бот)[,! ]+)?(пр+и+в+е+т+(?:ик|ики|ствую)?|прив|приветствую вас|превет|привед|приет|здравствуй(?:те)?|здрасьте|здрасте|здарова|здорово|хай|ку|салют|доброе утро|добрый (?:день|вечер)|доброй ночи|hello|hey|hi)(?=$|[\s!.,?:👋🙂😊😀])/iu);
+ if(!m)return;
+ const rest=s.slice(m[0].length).replace(/^[\s!.,?:👋🙂😊😀\uFE0F]+/u,'').replace(/^(?:nexo(?: ai)?|нексо|бот)(?=$|[\s!,.?])/i,'').replace(/^[\s!,.?👋🙂😊😀\uFE0F]+/u,'');
+ if(rest&&/^(?:миру|мир|маме|папе|от |из |что такое слово)/i.test(rest))return;
+ return {rest,hello:/^[a-z]/i.test(m[1])?'Hello! How can I help?':/^добро|^добры/i.test(m[1])?m[1][0].toUpperCase()+m[1].slice(1).toLowerCase()+'! Чем могу помочь?':/^здрав/i.test(m[1])?'Здравствуйте! Чем могу помочь?':'Привет! Чем могу помочь?'};
+}
+function nexoTalk(q,last){
+ const say=t=>response('dialog',t);
+ if(/^(?:как (?:у тебя |твои |там у тебя )?дела(?: у тебя)?|как ты|как жизнь|как настроение|как поживаешь|как сам|что нового|как оно|как у тебя|а у тебя|а ты)$/.test(q)){
+  if(/^а /.test(q)&&last?.mode!=='dialog')return;
+  return say('У меня всё в порядке, спасибо! А как у тебя дела?');
+ }
+ if(/^(?:чем занимаешься|что делаешь|что ты делаешь)$/.test(q))return say('Сейчас отвечаю тебе. Можем поболтать или вместе решить задачу.');
+ if(/^(?:скажи привет|передай привет)$/.test(q))return say('Привет!');
+ if(/^(?:кто ты|ты кто|что ты такое|как тебя (?:зовут|звать)|как твое имя|ты бот|ты нейросеть|представься)$/.test(q))return say('Я Nexo AI 2, локальный ИИ-помощник. Могу объяснить правило, решить задачу или нарисовать картинку.');
+ if(/^(?:спасибо(?: тебе)?(?: большое| огромное)?|большое спасибо|благодарю(?: тебя)?|спс|пасиб|спасибки)$/.test(q))return say('Пожалуйста! Обращайся, если понадобится помощь.');
+ if(/^(?:пока(?: пока)?|до (?:свидания|встречи|завтра)|увидимся|бывай|спокойной ночи)$/.test(q))return say(q==='спокойной ночи'?'Спокойной ночи!':'До встречи!');
+ if(/^(?:ты (?:тут|здесь|на связи|на месте)|алло|ау|слышишь меня)$/.test(q))return say('Да, я здесь. О чём поговорим?');
+ if(/^(?:давай (?:поговорим|поболтаем|общаться)|мне скучно|что делать когда скучно)$/.test(q))return say('Давай сыграем в загадки. Что становится больше, когда из него убирают землю?');
+ if(last?.response?.endsWith('убирают землю?')&&/^(?:(?:это )?ям[ауы]|не знаю|сдаюсь|ответ|что|скажи ответ|подсказка)$/.test(q))return say(/^(?:это )?ям[ауы]$/.test(q)?'Верно! Чем больше земли вынимают, тем больше яма.':/^(?:не знаю|сдаюсь|ответ|что|скажи ответ)$/.test(q)?'Это яма. Чем больше земли вынимают, тем она больше.':'Подсказка: её можно выкопать лопатой.');
+ if(/^(?:мне грустно|мне плохо|плохо|не очень|так себе|я устал[а]?)$/.test(q))return say('Жаль, что тебе сейчас тяжело. Хочешь рассказать, что случилось?');
+ if(/^(?:хорошо|нормально|норм|отлично|круто|все хорошо|супер|все отлично)$/.test(q)&&last?.mode==='dialog')return say('Здорово! Чем хочешь заняться?');
+ if(/^(?:понятно|понял[а]?|окей|ок|ясно|ладно)$/.test(q))return say('Хорошо. Если появится ещё вопрос, я здесь.');
+ if(/^(?:помоги(?: мне)?|можешь помочь|мне нужна помощь)$/.test(q))return say('Конечно. Пришли условие задачи, текст или вопрос, и разберём его вместе.');
+ if(/^(?:how are you|how are you doing)$/.test(q))return say('I’m ready to help. How are you?');
+ if(/^(?:thanks|thank you)$/.test(q))return say('You’re welcome!');
+ if(/^(?:who are you|what is your name)$/.test(q))return say('I’m Nexo AI 2, a local AI assistant.');
+}
+const nexoTerms=new Map([
+ ['существительное','Имя существительное называет предмет, человека или явление и отвечает на вопросы «кто?» или «что?». Примеры — учитель, дом, дождь.'],
+ ['прилагательное','Имя прилагательное обозначает признак предмета. В сочетании «белый снег» слово «белый» отвечает на вопрос «какой?».'],
+ ['глагол','Глагол обозначает действие или состояние и отвечает на вопросы «что делать?» или «что сделать?». Например, читать, думать, уснуть.'],
+ ['местоимение','Местоимение указывает на предмет, признак или количество, не называя их. Например, я, этот, столько.'],
+ ['наречие','Наречие — неизменяемая часть речи. В примере «бежать быстро» наречие «быстро» отвечает на вопрос «как?».'],
+ ['подлежащее','Подлежащее — главный член предложения, который называет то, о чём говорится. В предложении «Снег идёт» подлежащее — «снег».'],
+ ['сказуемое','Сказуемое сообщает, что делает подлежащее или каково оно. В предложении «Снег идёт» сказуемое — «идёт».'],
+ ['синонимы','Синонимы — слова с близким значением. Например, «смелый» и «храбрый».'],
+ ['антонимы','Антонимы — слова с противоположными значениями. Например, «далеко» и «близко».'],
+ ['омонимы','Омонимы звучат и пишутся одинаково, но имеют разные значения. Например, лук на грядке и лук со стрелами.'],
+ ['корень слова','Корень — общая значимая часть родственных слов. В словах «лес», «лесник» и «лесной» корень — «лес».'],
+ ['метафора','Метафора переносит название по сходству. «Море огней» описывает множество огней, похожее на море.'],
+ ['логика','Логика изучает правила вывода. Если А выше Б, а Б выше В, то А выше В.'],
+ ['алгоритм','Алгоритм — точная последовательность шагов для решения задачи. Например, чтобы найти среднее двух чисел, сложи их и раздели сумму на два.'],
+ ['нейросеть','Нейросеть — математическая модель, которая учится на примерах, меняя веса связей между вычислительными элементами.'],
+ ['искусственный интеллект','Искусственный интеллект — область информатики, которая занимается решением задач вроде распознавания речи, анализа текста и планирования.'],
+ ['импликация','Импликация «если А, то Б» ложна только в одном случае — А истинно, а Б ложно.'],
+ ['конъюнкция','Конъюнкция — логическое «И». Она истинна, только когда истинны оба высказывания.'],
+ ['дизъюнкция','Дизъюнкция — логическое «ИЛИ». Она истинна, если истинно хотя бы одно высказывание, в том числе когда истинны оба.']
+]);
+function nexoLanguage(q){
+ const key=q.replace(/^(?:объясни(?: мне)? |расскажи )?/,'').replace(/^(?:что такое|что значит|что означает|что это такое|кто такие|про) /,'').replace(/ (?:простыми словами|это что)$/,'').replace(/^имя /,'');
+ const term=nexoTerms.get(key)||nexoTerms.get(key+'ы');
+ if(term)return response('facts',term);
+ if(/^(?:сколько падежей в русском языке|назови падежи|какие есть падежи)$/.test(q))return response('facts','В школе изучают шесть падежей русского языка — именительный, родительный, дательный, винительный, творительный и предложный.','6');
+ if(/^(?:сколько букв в русском алфавите|сколько в русском алфавите букв)$/.test(q))return response('facts','В русском алфавите 33 буквы, включая «ё».','33');
+ if(/^(?:как отличить |как пишется |в чем разница между )?тся (?:и|или|от) ться$/.test(q))return response('facts','Задай вопрос к глаголу. «Что делать?» — учиться. «Что делает?» — учится. Если в вопросе есть мягкий знак, он нужен и в глаголе.');
+}
+function nexoBoolean(raw){
+ if(raw.length>500)return;
+ let s=tidy(raw).replace(/^(?:реши|вычисли|чему равно|верно ли что|верно ли, что|правда ли что|правда ли, что) /,'').replace(/[?.]+$/,'');
+ if(!/(?:истин[ао]|лож[ьн]|true|false|&&|\|\||¬|∧|∨)/.test(s))return;
+ s=s.replace(/^если (.+?),? то (.+)$/,'$1 → $2');
+ const tokens=s.match(/[а-яa-z]+|&&|\|\||->|=>|[^\s]/gu)||[];
+ if(tokens.length>100)return;
+ let i=0;
+ const trace=[];
+ function take(...options){if(options.includes(tokens[i])){i++;return true}return false}
+ function label(v){return v?'истина':'ложь'}
+ function atom(){
+  if(take('не','!','¬','not')){const a=atom();trace.push('НЕ '+label(a)+' = '+label(!a));return !a}
+  if(take('(')){const a=expr();if(!take(')'))throw Error();return a}
+  if(take('истина','истинно','true','1'))return true;
+  if(take('ложь','ложно','false','0'))return false;
+  throw Error();
+ }
+ function step(a,op,b,value){trace.push(label(a)+' '+op+' '+label(b)+' = '+label(value));return value}
+ function and(){let a=atom();while(take('и','∧','&&','and')){let b=atom();a=step(a,'И',b,a&&b)}return a}
+ function or(){let a=and();while(take('или','∨','||','or')){let b=and();a=step(a,'ИЛИ',b,a||b)}return a}
+ function expr(){let a=or();if(take('→','->','=>')){let b=expr();return step(a,'→',b,!a||b)}return a}
+ try{
+  const v=expr();
+  if(i!==tokens.length||!trace.length)return;
+  const result=v?'Истина':'Ложь';
+  return reason(result+'.\n'+trace.join('\n'),result);
+ }catch{return}
+}
+function nexoRelations(raw){
+ let s=tidy(raw).replace(/[?.!]+$/,'');
+ const units=[...s.matchAll(/на \d+ ([а-я]+)(?=[.,;])/g)].map(m=>m[1].replace(/^(?:года?|лет)$/,'лет').replace(/^сантиметр(?:а|ов)?$/,'см').replace(/^килограмм(?:а|ов)?$/,'кг'));
+ if(units.length&&(units.length!==2||units[0]!==units[1]||!['лет','см','кг','м','мм','г','км'].includes(units[0])))return;
+ let m=s.match(/^(?:если )?([а-яa-z]{1,24}) (старше|выше|длиннее|тяжелее|быстрее|младше|ниже|короче|легче|медленнее|больше|меньше) ([а-яa-z]{1,24}) на (\d{1,7})(?: [а-я]+)?[.,;] (?:а )?\3 \2 ([а-яa-z]{1,24}) на (\d{1,7})(?: [а-я]+)?[.,;] (?:то )?на сколько \1 \2 \5$/);
+ if(m&&new Set([m[1],m[3],m[5]]).size===3&&+m[4]>0&&+m[6]>0){
+  let x=+m[4]+ +m[6];return reason('Разницы складываются, потому что оба сравнения направлены одинаково. '+m[4]+' + '+m[6]+' = '+x+'.',String(x));
+ }
+ m=s.match(/^(?:сколько |чему равен )?(\d{1,7})% от (\d{1,9})$/);
+ if(m){let x=String(BigInt(m[1])*BigInt(m[2])).padStart(3,'0');x=(x.slice(0,-2)+','+x.slice(-2)).replace(/,00$|(?<=,\d)0$/,'');return response('math',m[2]+' × '+m[1]+' ÷ 100 = '+x,x)}
+}
+
 function assistant26(raw,chat){
+ const greeting=nexoGreeting(raw);
+ if(greeting){
+  if(!greeting.rest)return response('dialog',greeting.hello);
+  raw=greeting.rest;
+ }
+
  const last=chat.turns.at(-1);
  const direct=instruction(raw);if(direct)return direct;
  const marker=/(?:ответь (?:только )?(?:одним словом|кратко|числом|только числом|да или нет)|только (?:ответ|число|имя|код)|без (?:объяснений|пояснений)|кратко|just the answer|only the answer|answer (?:in one word|briefly|with a number)|code only|only code)/i;
@@ -827,7 +933,9 @@ function assistant26(raw,chat){
  const mem=memory(clean,chat);if(mem)return mem;
  if(/^(?:помощь|что ты умеешь|что ты можешь|какие у тебя возможности|как тобой пользоваться)$/.test(q))return response('help','Сравниваю величины, проверяю логические выводы и считаю дроби. Знаю столицы и химические элементы. Показываю примеры на Python и JavaScript.\n\nПопробуй «Запомни, мой проект — Орион», а потом «Как называется мой проект?». Факты остаются в этом чате.\n\nВсе модели Nexo AI уже встроены. Команда /ai передаёт запрос прямо языковой модели. Команда /python проверяет синтаксис, /calc считает выражения.');
  const prev=chat.turns.at(-1)?.meta;
- let ans=programming(clean,nexoCodeFollowup(clean)?nexoContext(chat,"code"):prev)||calendarAndCounts(clean)||nexoReasoning(clean)||numericalLogic(clean)||implications(clean)||comparisons(clean,prev?.order)||series(clean)||mathAnswer(clean)||knowledge(clean,prev?.place);
+ const talk=nexoTalk(q,last);
+ if(talk)return talk;
+ let ans=nexoBoolean(clean)||nexoRelations(clean)||nexoLanguage(q)||programming(clean,nexoCodeFollowup(clean)?nexoContext(chat,"code"):prev)||calendarAndCounts(clean)||nexoReasoning(clean)||numericalLogic(clean)||implications(clean)||comparisons(clean,prev?.order)||series(clean)||mathAnswer(clean)||knowledge(clean,prev?.place);
  if(!ans&&/^(?:почему|объясни|покажи решение)$/.test(q)&&['logic','order'].includes(last?.mode))ans=reason(last.response);
  if(ans){
   if((head||tail||chat.brief)&&ans.short!=null)ans.text=ans.short;
