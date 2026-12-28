@@ -128,8 +128,7 @@ function world(renderer, s, W, H) {
   const grain = new T.DataTexture(data, 64, 64);
   grain.needsUpdate = true;
   const cache = new Map(),
-    moving = [],
-    billboards = [];
+    moving = [];
   function mat(color, kind = "matte") {
     const key = color + ":" + kind;
     if (cache.has(key)) return cache.get(key);
@@ -597,6 +596,117 @@ function world(renderer, s, W, H) {
           "#e3dcd1",
         n.material,
       );
+    if (k === "fox") {
+      // Local +Z points toward the muzzle. Only the scene graph sets the pose.
+      const fur = mat(n.color || "#e66721", n.material);
+      const cream = mat("#fff0d3"),
+        boots = mat("#40262a"),
+        ink = mat("#180f1a");
+      const head = new T.Group();
+      p.add(head);
+      head.position.set(0, 2.19, 0.32);
+      ball(p, fur, 0, 0.81, -0.19, 0.67, 0.82, 0.79);
+      ball(p, fur, 0, 1.31, 0.13, 0.61, 0.8, 0.58).rotation.x = 0.29;
+      ball(p, cream, 0, 1.27, 0.45, 0.49, 0.66, 0.33).rotation.x = 0.25;
+      ball(head, fur, 0, 0, 0, 0.89, 0.73, 0.72);
+      for (const a of [-1, 1]) {
+        ball(p, fur, a * 0.52, 0.5, -0.06, 0.33, 0.46, 0.54);
+        ball(p, boots, a * 0.58, 0.141, 0.23, 0.21, 0.139, 0.34);
+        ball(p, fur, a * 0.285, 0.85, 0.51, 0.188, 0.62, 0.206).rotation.x =
+          -0.11;
+        ball(p, boots, a * 0.285, 0.385, 0.56, 0.154, 0.31, 0.16);
+        ball(p, boots, a * 0.285, 0.15, 0.65, 0.19, 0.15, 0.276);
+        const ear = new T.Group();
+        head.add(ear);
+        ear.position.set(a * 0.56, 0.65, -0.04);
+        ear.rotation.z = -a * 0.37;
+        ear.rotation.x = -0.14;
+        cone(ear, boots, 0, 0.13, 0, 0.4, 1.04).scale.z = 0.244;
+        cone(ear, fur, 0, 0.02, 0.018, 0.406, 0.91).scale.z = 0.25;
+        cone(ear, mat("#aa4641"), 0, 0.096, 0.142, 0.258, 0.64).scale.z = 0.117;
+        ball(
+          head,
+          cream,
+          a * 0.411,
+          -0.216,
+          0.36,
+          0.477,
+          0.245,
+          0.31,
+        ).rotation.z = a * 0.29;
+        ball(head, ink, a * 0.347, 0.04, 0.65, 0.105, 0.138, 0.082);
+        ball(head, cream, a * 0.347 - 0.023, 0.09, 0.722, 0.032);
+        ball(
+          head,
+          boots,
+          a * 0.384,
+          0.254,
+          0.595,
+          0.099,
+          0.025,
+          0.042,
+        ).rotation.z = -a * 0.24;
+      }
+      ball(head, cream, 0, -0.246, 0.677, 0.364, 0.215, 0.419);
+      ball(head, fur, 0, -0.101, 0.718, 0.251, 0.175, 0.332);
+      ball(head, ink, 0, -0.129, 1.055, 0.128, 0.088, 0.087);
+      tube(
+        head,
+        boots,
+        [
+          [-0.154, -0.307, 1.036],
+          [0, -0.329, 1.061],
+          [0.154, -0.307, 1.036],
+        ],
+        0.014,
+      );
+      const path = new T.CatmullRomCurve3(
+        [
+          [0, 0.44, -0.58],
+          [0.59, 0.42, -1.1],
+          [1.22, 0.48, -0.68],
+          [1.42, 0.64, 0.06],
+          [1.32, 1.07, 0.42],
+          [1.04, 1.34, 0.62],
+        ].map((v) => V(...v)),
+      );
+      // Taper the tail along a continuous centre line, including its white tip.
+      const sections = low ? 16 : 36,
+        sides = low ? 7 : 16;
+      const frames = path.computeFrenetFrames(sections, false);
+      for (const tip of [false, true]) {
+        const points = [],
+          indices = [],
+          split = Math.round(sections * 0.72);
+        for (let i = tip ? split : 0; i <= (tip ? sections : split); i++) {
+          const t = i / sections,
+            center = path.getPointAt(t);
+          const radius =
+            0.145 * (1 - t) + 0.338 * Math.sin(Math.PI * t) + 0.002;
+          const start = points.length / 3;
+          for (let j = 0; j < sides; j++) {
+            const angle = (2 * Math.PI * j) / sides;
+            const v = center
+              .clone()
+              .addScaledVector(frames.normals[i], radius * Math.cos(angle))
+              .addScaledVector(frames.binormals[i], radius * Math.sin(angle));
+            points.push(v.x, v.y, v.z);
+            if (start) {
+              const u = start + j,
+                b = start + ((j + 1) % sides);
+              indices.push(u - sides, b - sides, u, b - sides, b, u);
+            }
+          }
+        }
+        const g = new T.BufferGeometry();
+        g.setAttribute("position", new T.Float32BufferAttribute(points, 3));
+        g.setIndex(indices);
+        g.computeVertexNormals();
+        mesh(p, g, tip ? cream : fur);
+      }
+      if (vox) voxelize(p);
+      continue;
+    }
     if (
       (diorama &&
         !(
@@ -651,7 +761,6 @@ function world(renderer, s, W, H) {
       } else {
         const [g, m] = relief(tex, tiny ? 50 : 108);
         mesh(p, g, m, 0, 1.42, 0);
-        billboards.push(p);
       }
       continue;
     }
@@ -992,7 +1101,6 @@ function world(renderer, s, W, H) {
       renderer.setSize(w, h, false);
     uniforms.clock.value = t;
     sky.position.copy(camera.position);
-    for (const p of billboards) p.quaternion.copy(camera.quaternion);
     for (const f of moving) f(t);
     camera.updateMatrixWorld();
     csm.update();
