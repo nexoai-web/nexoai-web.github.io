@@ -21,6 +21,7 @@ function world(renderer, s, W, H) {
       !s.snow &&
       !s.aurora
     );
+  const actors = s.nodes.filter((n) => !["planet", "island"].includes(n.type));
   const foxPortrait = s.nodes.length === 1 && s.nodes[0].type === "fox";
   const framing = foxPortrait ? Math.max(1, s.nodes[0].scale) : 1;
   const target = V(
@@ -121,7 +122,7 @@ function world(renderer, s, W, H) {
   );
   rim.position.copy(sun);
   scene.add(rim);
-  if (s.fox) {
+  if (s.fox || actors.some((n) => n.material === "gold")) {
     const fill = new T.DirectionalLight("#ffdfc3", night ? 1.55 : 0.75);
     fill.position.set(3, 3, 5);
     scene.add(fill);
@@ -166,7 +167,7 @@ function world(renderer, s, W, H) {
     const opts = {
       color: col,
       roughness: glass ? 0.13 : metal ? 0.36 : 0.78,
-      metalness: metal ? 0.92 : 0.045,
+      metalness: kind === "gold" ? 0.68 : metal ? 0.92 : 0.045,
       roughnessMap: grain,
       metalnessMap: grain,
       flatShading: low || vox,
@@ -255,7 +256,15 @@ function world(renderer, s, W, H) {
           0.88 * Math.exp(-u * u * 0.1))
       );
     }
-    if (s.objects.island) return 0.38 + edge * a * 2 - r * 0.16;
+    if (s.objects.island) {
+      const plateau = actors.length > 1 ? 4.65 : 1.75;
+      const shore = T.MathUtils.smoothstep(
+        r + 0.55 * a,
+        plateau,
+        plateau + 1.6,
+      );
+      return 0.29 - shore * (1.9 - 0.48 * a);
+    }
     const v = s.mountain
       ? Math.pow(0.67 + Math.abs(a), 2) * 3.2
       : s.desert
@@ -264,22 +273,24 @@ function world(renderer, s, W, H) {
     return edge * v + (s.water ? -1.42 : 0);
   }
   const shade = (y, x, z) =>
-    s.crater
-      ? "#a95337"
-      : s.canyon
-        ? "#c4623e"
-        : s.desert
-          ? "#e1ac68"
-          : (s.snow && (y < 1.6 || y > 3.1 + 0.55 * Math.sin(x * 3 + z))) ||
-              y > 4.8 + 0.55 * Math.sin(x * 3 + z)
-            ? "#dceafa"
-            : s.city
-              ? "#29263f"
-              : y > 2.7
-                ? "#596276"
-                : y < -0.18
-                  ? "#caaa74"
-                  : "#367361";
+    s.objects.island && y < 0.22
+      ? "#d9b67d"
+      : s.crater
+        ? "#a95337"
+        : s.canyon
+          ? "#c4623e"
+          : s.desert
+            ? "#e1ac68"
+            : (s.snow && (y < 1.6 || y > 3.1 + 0.55 * Math.sin(x * 3 + z))) ||
+                y > 4.8 + 0.55 * Math.sin(x * 3 + z)
+              ? "#dceafa"
+              : s.city
+                ? "#29263f"
+                : y > 2.7
+                  ? "#596276"
+                  : y < -0.18
+                    ? "#caaa74"
+                    : "#367361";
   const N = vox ? 82 : low ? 52 : tiny ? 95 : 166;
   if (!space) {
     const land = [],
@@ -343,6 +354,31 @@ function world(renderer, s, W, H) {
           side: T.DoubleSide,
         }),
       ).castShadow = false;
+    }
+    if (s.objects.island && !vox) {
+      const rock = [],
+        sand = [],
+        rng = random(s.seed ^ 4381);
+      const radius = actors.length > 1 ? 4.65 : 1.75;
+      for (let j = 0; j < 320; j++) {
+        const angle = rng() * Math.PI * 2,
+          r = radius + 0.9 * rng() - 0.27;
+        const x = r * Math.cos(angle),
+          z = r * Math.sin(angle),
+          y = terrain(x, z),
+          size = 0.04 + 0.24 * rng() ** 2;
+        if (y < -0.1) continue;
+        (j % 3 ? rock : sand).push([
+          x,
+          y - 0.03,
+          z,
+          size * 1.25,
+          size * 0.68,
+          size,
+        ]);
+      }
+      batch(new T.DodecahedronGeometry(1), mat("#6d7369"), rock);
+      batch(new T.IcosahedronGeometry(1), mat("#cfaf7b"), sand);
     }
     if (foxPortrait && s.snow && !s.water && !low && !vox)
       tracks(scene, random(s.seed));
@@ -652,9 +688,15 @@ function world(renderer, s, W, H) {
       k = n.type;
     scene.add(p);
     p.position.fromArray(n.position);
-    if (s.objects.island && s.nodes.length === 2) p.position.set(0, 0.29, 0);
+    if (s.objects.island && p.position.y === 0) p.position.y = 0.29;
     p.rotation.fromArray(n.rotation);
-    p.scale.setScalar(n.scale * (s.nodes.length > 2 ? 0.69 : 1));
+    const factor =
+      k === "planet" && actors.length
+        ? 0.65
+        : actors.length > 1
+          ? Math.min(0.78, 1.52 / actors.length)
+          : 1;
+    p.scale.setScalar(n.scale * factor);
     const metal = mat("#394366", "metal"),
       ivory = mat("#ffdf9a"),
       dark = mat("#101733"),
@@ -1235,14 +1277,27 @@ function world(renderer, s, W, H) {
         ).rotation.z = -i * 0.21;
       }
     } else if (k === "planet") {
-      ball(p, skin, 0, 0, 0, 2.12);
+      const globe = skin.clone();
+      globe.emissive.copy(skin.color);
+      globe.emissiveIntensity = 0.2;
+      ball(p, globe, 0, 0, 0, 2.12);
+      const bands = [0.35, 0.67, 0.91].map(
+        (opacity) =>
+          new T.MeshBasicMaterial({
+            color: C(n.color || "#ecd2c3").lerp(C("#fff"), opacity * 0.72),
+            side: T.DoubleSide,
+            transparent: true,
+            opacity,
+            depthWrite: false,
+          }),
+      );
       for (let j = 0; j < 12; j++) {
         const ring = mesh(
           p,
           new T.RingGeometry(2.6 + j * 0.11, 2.68 + j * 0.11, 80),
-          j % 3 ? ivory : skin,
+          bands[j % 3],
         );
-        ring.material.side = T.DoubleSide;
+        ring.castShadow = false;
         ring.rotation.x = 1.27;
         ring.rotation.y = 0.35;
       }
@@ -1250,7 +1305,7 @@ function world(renderer, s, W, H) {
         p,
         new T.SphereGeometry(2.21, 32, 24),
         new T.MeshBasicMaterial({
-          color: "#9acfff",
+          color: n.color || "#9acfff",
           transparent: true,
           opacity: 0.24,
           side: T.BackSide,

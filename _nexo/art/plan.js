@@ -108,29 +108,55 @@ function graph(s) {
   const types = [
     ...new Set([...mainKeys.filter((k) => s[k]), ...Object.keys(s.objects)]),
   ];
-  s.nodes = types.map((type, i) => {
+  // The island is terrain. A planet is placed behind the subjects, outside their row.
+  const row = types.filter((k) => k !== "planet" && k !== "island");
+  const widths = row.map(
+    (k) =>
+      (({ dragon: 5.7, castle: 4.7, fox: 3.3 })[k] || 2.9) *
+      (s.nodes?.find((n) => n.type === k)?.scale || 1),
+  );
+  const span = widths.reduce((sum, w) => sum + w, 0);
+  s.nodes = types.map((type) => {
     const prev = s.nodes?.find((n) => n.type === type),
       side = s.objects[type]?.side;
+    const i = row.indexOf(type);
     const x = side
       ? side * 10
-      : (i - (types.length - 1) / 2) * Math.min(3.2, 8 / types.length);
+      : i < 0
+        ? 0
+        : (widths.slice(0, i).reduce((sum, w) => sum + w, 0) +
+            widths[i] / 2 -
+            span / 2) *
+          Math.min(1, 10 / span);
     const y =
       type === "planet"
-        ? 4.1
+        ? row.length
+          ? 5.8
+          : 4.1
         : ["rocket", "ship", "airplane", "balloon"].includes(type)
           ? 1.35
+          : 0;
+    const z =
+      type === "planet"
+        ? -5
+        : row.length > 1 && ["castle", "tower", "cabin"].includes(type)
+          ? -1.6
           : 0;
     return {
       id: type + "-1",
       type,
-      position: [x, y, type === "planet" ? -5 : 0],
+      position: [x, y, z],
       rotation: prev?.rotation || [0, 0, 0],
       scale: prev?.scale || 1,
-      color: prev?.color ?? s.color ?? "",
+      color: prev?.color ?? (s.nodes?.length ? "" : s.color) ?? "",
       material: prev?.material || "matte",
       effects: prev?.effects || [],
     };
   });
+  const planet = s.nodes.find((n) => n.type === "planet");
+  const anchor = s.nodes.find((n) => n.type === s.above);
+  if (planet && anchor && planet !== anchor)
+    planet.position[0] = anchor.position[0] * 0.91;
   return s;
 }
 function plan(raw, last, turns = []) {
@@ -333,28 +359,62 @@ function plan(raw, last, turns = []) {
       }
     }
   }
-  const color = nexoArtBase.colors.find(([, r]) => r.test(subject))?.[0],
-    mat = choose(mats, q);
-  if (!update && color) s.color = color;
+  const pickColor = (text) =>
+    nexoArtBase.colors.find(([, r]) => r.test(text))?.[0];
+  const color = pickColor(subject);
   graph(s);
   const targets = s.nodes.filter((n) => hits.includes(n.type));
+  const mentions = targets
+    .map((n) => ({ type: n.type, at: subject.search(all[n.type]) }))
+    .filter((m) => m.at >= 0)
+    .sort((a, b) => a.at - b.at);
+  const planetIndex = mentions.findIndex((m) => m.type === "planet");
+  if (planetIndex > 0) {
+    const previous = mentions[planetIndex - 1];
+    if (
+      /над (?:ним|ней|ними)|above (?:it|them)/.test(
+        subject.slice(previous.at, mentions[planetIndex].at),
+      )
+    )
+      s.above = previous.type;
+  }
+  // Bind adjectives before each noun. Allow trailing modifiers in edits such as
+  // “сделай дракона красным, а замок белым”.
+  function attributes(type) {
+    if (mentions.length < 2) return subject;
+    const i = mentions.findIndex((m) => m.type === type);
+    if (i < 0) return "";
+    const at = mentions[i].at;
+    const before = subject
+      .slice(i ? mentions[i - 1].at : 0, at)
+      .split(/[,;.!?]|\s+(?:и|а|and|but|на|рядом|с|with)\s+/)
+      .pop();
+    const after = subject
+      .slice(at, mentions[i + 1]?.at)
+      .split(/[,;.!?]|\s+(?:на|рядом|с|with|и|а|and|but)\s+/)[0];
+    return before + " " + (update || i === mentions.length - 1 ? after : "");
+  }
   for (const n of targets.length ? targets : s.nodes) {
+    const attrs = attributes(n.type),
+      color = pickColor(attrs),
+      mat = choose(mats, attrs);
     if (color) n.color = color;
     if (mat) {
       n.material = mat;
       n.effects = ["fire", "ice", "neon"].includes(mat) ? [mat] : [];
     }
-    n.scale = /гигант|огром|giant|huge/.test(q)
+    n.scale = /гигант|огром|giant|huge/.test(attrs)
       ? 1.6
-      : /крошеч|tiny/.test(q)
+      : /крошеч|tiny/.test(attrs)
         ? 0.45
-        : /больше|bigger|larger/.test(q)
+        : /больше|bigger|larger/.test(attrs)
           ? Math.min(2.4, n.scale * 1.3)
-          : /меньше|smaller/.test(q)
+          : /меньше|smaller/.test(attrs)
             ? Math.max(0.25, n.scale * 0.75)
             : n.scale;
   }
-  if (!targets.length && color) s.color = color;
+  if (color && (!targets.length || (!update && targets.length === 1)))
+    s.color = color;
   if (/черно.бел|монохром|black and white/.test(q)) s.mono = true;
   if (/цветн|in color/.test(q)) s.mono = false;
   if (s.mars && !/планет|planet/.test(q)) s.planet = false;
