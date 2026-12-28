@@ -6,7 +6,12 @@ function coatLayer(parent, coats, density, seed) {
     normals = [],
     colors = [];
   for (const part of parent.children) {
-    if (!part.isMesh || !coats.has(part.material)) continue;
+    if (
+      !part.isMesh ||
+      !coats.has(part.material) ||
+      part.geometry.isTubeGeometry
+    )
+      continue;
     part.updateMatrix();
     const g = part.geometry,
       pos = g.attributes.position,
@@ -37,12 +42,18 @@ function coatLayer(parent, coats, density, seed) {
         const face = parent.name === "foxHead",
           tail = parent.name === "foxTail";
         const len =
-          (face && point.z > 0.4 ? 0.018 : tail ? 0.105 : 0.061) *
+          (face && point.z > 0.4
+            ? 0.016
+            : face && Math.abs(point.x) > 0.65 && point.y < 0
+              ? 0.102
+              : tail
+                ? 0.121
+                : 0.065) *
           (0.55 + 0.85 * rand());
         const direction = tail
           ? V(0.2, 1, 0.55)
           : face
-            ? V(point.x * 1.6, -0.38, -0.55)
+            ? V(point.x * 1.6, -0.36 + 0.64 * Math.max(point.y, 0), -0.68)
             : V(0.3 * point.x, -1, -0.28);
         direction.addScaledVector(n, -direction.dot(n)).normalize();
         const width = V()
@@ -60,12 +71,16 @@ function coatLayer(parent, coats, density, seed) {
           ...base.add(width).toArray(),
           ...tip.toArray(),
         );
-        const color = part.material.color
+        const color = (
+          g.attributes.color
+            ? blend([i, i + 1, i + 2].map((j) => vertex(j, g.attributes.color)))
+            : part.material.color
+        )
           .clone()
           .multiplyScalar(0.9 + rand() * 0.16);
         for (const v of [0.9, 0.92, 1.14]) {
           normals.push(...n.toArray());
-          colors.push(color.r * v, color.g * v, color.b * v);
+          colors.push(...color.toArray().map((channel) => channel * v));
         }
       }
     }
@@ -110,9 +125,9 @@ function evergreen(snow, compact) {
     ];
     for (let i = 0; i < count; i++) {
       const a = (6.283 * i) / count + j * 1.75,
-        spread = 3.55 / count;
-      const l = r * (0.81 + 0.28 * rand()),
-        depth = l * (0.08 + 0.22 * rand());
+        spread = 4.1 / count;
+      const l = r * (0.68 + 0.45 * rand()),
+        depth = l * (0.06 + 0.32 * rand());
       const left = at(a - spread, l * 0.66, 0),
         right = at(a + spread, l * 0.66, 0),
         tip = at(a, l, -depth);
@@ -140,6 +155,7 @@ function evergreen(snow, compact) {
   geo.setAttribute("position", new T.Float32BufferAttribute(points, 3));
   geo.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
   geo.computeVertexNormals();
+  geo.userData.fir = true;
   return geo;
 }
 function contactPatch(parent, x, z, w, d, strength) {

@@ -7,6 +7,7 @@ const modes = {
 };
 const views = {
   front: "Спереди",
+  quarter: "Три четверти",
   side: "Сбоку",
   high: "С высоты",
   close: "Крупно",
@@ -20,6 +21,7 @@ const modeRE = {
   "2d": /2[дd]|плоск/,
 };
 const viewRE = {
+  quarter: /три четверти|три четверт[ия]|3\/4|three.quarter/,
   side: /сбоку|боков|side view/,
   high: /с высот|птичь|сверху|aerial|from above/,
   close: /крупн.{0,6}план|поближе|close.up/,
@@ -172,7 +174,7 @@ function plan(raw, last, turns = []) {
   const edit =
     old &&
     (!explicit || /перерисуй|нарисуй еще/.test(q)) &&
-    /^(?:(?:теперь|а|и|давай|пожалуйста)[ ,]+)*(?:переключ|сделай|поменяй|добавь|убери|удали|без |замени|поверни|ракурс|вид |камера|измен|перерисуй|нарисуй еще|пусть|еще|другой вариант|человека?$|ночью|на закате|днем|горизонтал|вертикал|квадрат|add |remove |make |switch |replace |change |turn |zoom |в 3d)/.test(
+    /^(?:(?:теперь|а|и|давай|пожалуйста)[ ,]+)*(?:сними шарф|размой фон|переключ|сделай|поменяй|добавь|убери|удали|без |замени|поверни|ракурс|вид |камера|измен|перерисуй|нарисуй еще|пусть|еще|другой вариант|человека?$|ночью|на закате|днем|горизонтал|вертикал|квадрат|add |remove |make |switch |replace |change |turn |zoom |в 3d)/.test(
       q,
     );
   if (
@@ -308,7 +310,30 @@ function plan(raw, last, turns = []) {
     delete s.eye;
   }
   if (style) s.style = style;
-  const color = nexoArtBase.colors.find(([, r]) => r.test(q))?.[0],
+  if (/размой фон|размытый фон|мягкий фон|blur background/.test(q)) s.focus = 1;
+  if (/боке|bokeh/.test(q)) s.focus = 2;
+  if (/четкий фон|резкий фон|без размытия|sharp background/.test(q))
+    s.focus = 0;
+  const scarf = q.match(/(?:[а-яa-z]+[ -])?(?:шарф[а-я]*|scarf)/);
+  let subject = q;
+  if (scarf && s.fox) {
+    const swatch = nexoArtBase.colors.find(([, r]) => r.test(scarf[0]))?.[0];
+    const remove =
+      /(?:убери|сними|удали|без|remove|without) (?:[а-яa-z]+ )?(?:шарф|scarf)/.test(
+        q,
+      );
+    s.scarf = remove ? null : swatch || s.scarf || "#b41635";
+    if (swatch) subject = q.replace(scarf[0], "");
+    if (update && /шарф[а-я]* (?:на )?[а-я]+/.test(q) && !swatch && !remove) {
+      const after = q.split(/шарф[а-я]*/)[1];
+      const dye = nexoArtBase.colors.find(([, r]) => r.test(after))?.[0];
+      if (dye) {
+        s.scarf = dye;
+        subject = q.split(/шарф[а-я]*/)[0];
+      }
+    }
+  }
+  const color = nexoArtBase.colors.find(([, r]) => r.test(subject))?.[0],
     mat = choose(mats, q);
   if (!update && color) s.color = color;
   graph(s);

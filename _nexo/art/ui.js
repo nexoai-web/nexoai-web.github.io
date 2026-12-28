@@ -73,6 +73,18 @@ function show(body, source) {
     refresh();
     commit();
   });
+  const focus = select(
+    "Резкость фона",
+    { auto: "Автофокус", 0: "Чёткий фон", 1: "Мягкий фон", 2: "Боке" },
+    String(s.focus ?? "auto"),
+    (v) => {
+      if (v === "auto") delete s.focus;
+      else s.focus = +v;
+      if (gpu) paint();
+      else refresh();
+      commit();
+    },
+  );
   const play = button("Оживить", () => {
     if (!gpu) refresh();
     if (!gpu) return;
@@ -162,7 +174,7 @@ function show(body, source) {
     mode.value = s.mode;
     view.value = s.camera;
     status.textContent = "";
-    play.hidden = s.mode === "2d";
+    focus.hidden = play.hidden = s.mode === "2d";
     if (s.mode !== "2d") {
       active?.();
       try {
@@ -207,7 +219,7 @@ function show(body, source) {
         console.warn(e);
         stop();
         s.mode = mode.value = "2d";
-        play.hidden = true;
+        focus.hidden = play.hidden = true;
         status.textContent =
           "3D недоступно на этом устройстве. Показан рисунок 2D.";
       }
@@ -244,5 +256,5 @@ new MutationObserver((records) => {
 }).observe(document.body, { childList: true, subtree: true });
 const css = document.createElement("style");
 css.textContent =
-  ".nexo-scene{margin:10px 0;width:100%;max-width:780px;white-space:normal}.nexo-scene canvas{width:100%;max-height:62vh;object-fit:contain;display:block;border-radius:14px;background:#080e1a;cursor:grab}.nexo-bar{display:flex;gap:6px;flex-wrap:wrap;margin:9px 0}.nexo-bar button,.nexo-bar select{padding:8px 10px;border-radius:11px;background:#142742;border:1px solid #335174;color:#dfebfa;font:500 13px system-ui;cursor:pointer}.nexo-bar button:nth-last-child(2){color:#9dfadd;background:#08342e;border-color:#1e6357}.nexo-bar button[hidden]{display:none}.nexo-scene small{color:#a7bacb;font-size:12px}";
+  ".nexo-scene{margin:10px 0;width:100%;max-width:780px;white-space:normal}.nexo-scene canvas{width:100%;max-height:62vh;object-fit:contain;display:block;border-radius:14px;background:#080e1a;cursor:grab}.nexo-bar{display:flex;gap:6px;flex-wrap:wrap;margin:9px 0}.nexo-bar button,.nexo-bar select{padding:8px 10px;border-radius:11px;background:#142742;border:1px solid #335174;color:#dfebfa;font:500 13px system-ui;cursor:pointer}.nexo-bar button:nth-last-child(2){color:#9dfadd;background:#08342e;border-color:#1e6357}.nexo-bar [hidden]{display:none}.nexo-scene small{color:#a7bacb;font-size:12px}";
 document.head.append(css);

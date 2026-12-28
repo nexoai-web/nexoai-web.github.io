@@ -28,7 +28,7 @@ function world(renderer, s, W, H) {
       s.nodes.length === 1 && s.nodes[0].type === "planet"
         ? 3.65
         : foxPortrait
-          ? 1.72 * framing
+          ? (s.camera === "close" ? 2.19 : 1.72) * framing
           : 1.89,
       0,
     ),
@@ -36,10 +36,15 @@ function world(renderer, s, W, H) {
       front: foxPortrait
         ? [0.55, 2.38 * framing, 6.65 * framing]
         : [0.4, 2.52, 9.3],
+      quarter: foxPortrait
+        ? [-3.02 * framing, 2.38 * framing, 5.67 * framing]
+        : [-4.6, 3.22, 7.6],
       side: [8, 3, 3.3],
       high: [4, 10, 5],
       low: [-2, 0.55, 7],
-      close: [0.6, 2.1, 5.4],
+      close: foxPortrait
+        ? [0.2, 2.44 * framing, 4.59 * framing]
+        : [0.6, 2.1, 5.4],
     };
   camera.position.fromArray(s.eye || poses[s.camera] || poses.front);
   if (!s.eye)
@@ -120,6 +125,9 @@ function world(renderer, s, W, H) {
     const fill = new T.DirectionalLight("#ffdfc3", night ? 1.55 : 0.75);
     fill.position.set(3, 3, 5);
     scene.add(fill);
+    const bounce = new T.DirectionalLight("#ffdec2", night ? 0.64 : 0.42);
+    bounce.position.set(-1, -2, 3);
+    scene.add(bounce);
   }
   const env = canvas(128, 64),
     ec = env.getContext("2d"),
@@ -210,6 +218,8 @@ function world(renderer, s, W, H) {
     const o = new T.InstancedMesh(geometry, m, rows.length),
       tmp = new T.Object3D();
     rows.forEach(([x, y, z, w, h, d, color], i) => {
+      if (geometry.userData.fir)
+        tmp.rotation.y = Math.sin(x * 63 + z * 104) * Math.PI;
       tmp.position.set(x, y, z);
       tmp.scale.set(w, h, d);
       tmp.updateMatrix();
@@ -420,9 +430,9 @@ function world(renderer, s, W, H) {
     if (!vox && !low && trees.length) {
       if (s.wood || s.snow) {
         for (const [x, z, h] of [
-          [-4, -2.8, 3.8],
-          [4.4, -3.6, 4.35],
-          [-5.65, -5.7, 3.2],
+          [-4.82, -3.4, 3.42],
+          [4.9, -3.8, 4.28],
+          [-5.92, -6.7, 3.56],
           [3.3, -5.6, 2.67],
           [-3.4, -6.8, 2.4],
         ]) {
@@ -681,7 +691,13 @@ function world(renderer, s, W, H) {
       ball(p, fur, 0, 0.81, -0.19, 0.67, 0.82, 0.79);
       ball(p, fur, 0, 1.31, 0.13, 0.61, 0.8, 0.58).rotation.x = 0.29;
       ball(p, cream, 0, 1.27, 0.45, 0.49, 0.66, 0.33).rotation.x = 0.25;
-      ball(head, fur, 0, 0, 0, 0.89, 0.73, 0.72);
+      const sculpt = !vox && !low;
+      const painted = sculpt
+        ? new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 })
+        : null;
+      const eyes = sculpt ? amberEyes() : null;
+      if (sculpt) mesh(head, foxSurface(fur.color, tiny), painted);
+      else ball(head, fur, 0, 0, 0, 0.89, 0.73, 0.72);
       for (const a of [-1, 1]) {
         ball(p, fur, a * 0.52, 0.5, -0.06, 0.33, 0.46, 0.54);
         ball(p, boots, a * 0.58, 0.141, 0.23, 0.21, 0.139, 0.34);
@@ -689,32 +705,69 @@ function world(renderer, s, W, H) {
           -0.11;
         ball(p, boots, a * 0.285, 0.385, 0.56, 0.154, 0.31, 0.16);
         ball(p, boots, a * 0.285, 0.15, 0.65, 0.19, 0.15, 0.276);
+        if (sculpt)
+          for (let toe = -1; toe <= 1; toe++) {
+            ball(
+              p,
+              boots,
+              a * 0.285 + toe * 0.109,
+              0.108,
+              0.82 - Math.abs(toe) * 0.036,
+              0.084,
+              0.093,
+              0.134,
+            );
+          }
         const ear = new T.Group();
         head.add(ear);
-        ear.position.set(a * 0.56, 0.65, -0.04);
-        ear.rotation.z = -a * 0.37;
-        ear.rotation.x = -0.14;
-        cone(ear, boots, 0, 0.13, 0, 0.4, 1.04).scale.z = 0.31;
-        cone(ear, fur, 0, 0.02, 0.018, 0.406, 0.91).scale.z = 0.25;
-        cone(ear, mat("#aa4641"), 0, 0.096, 0.142, 0.258, 0.64).scale.z = 0.117;
-        ball(
-          head,
-          cream,
-          a * 0.411,
-          -0.216,
-          0.36,
-          0.477,
-          0.245,
-          0.31,
-        ).rotation.z = a * 0.29;
+        if (sculpt) {
+          ear.position.set(a * 0.493, 0.631, -0.069);
+          ear.rotation.x = -0.14;
+          ear.rotation.y = a * 0.27;
+          mesh(ear, foxEar(fur.color, a), painted);
+          moving.push((t) => {
+            const phase = (t + (a > 0 ? 1.1 : 0)) % 5.8;
+            ear.rotation.z =
+              -a *
+              (0.109 +
+                Math.sin(phase * 27) *
+                  Math.exp(-((phase - 0.28) ** 2) / 0.031) *
+                  0.166);
+          });
+        } else {
+          ear.position.set(a * 0.56, 0.65, -0.04);
+          ear.rotation.z = -a * 0.37;
+          ear.rotation.x = -0.14;
+          cone(ear, boots, 0, 0.13, 0, 0.4, 1.04).scale.z = 0.31;
+          cone(ear, fur, 0, 0.02, 0.018, 0.406, 0.91).scale.z = 0.25;
+          cone(ear, mat("#aa4641"), 0, 0.096, 0.142, 0.258, 0.64).scale.z =
+            0.117;
+          ball(
+            head,
+            cream,
+            a * 0.411,
+            -0.216,
+            0.36,
+            0.477,
+            0.245,
+            0.31,
+          ).rotation.z = a * 0.29;
+        }
         const eye = new T.Group();
         head.add(eye);
-        eye.position.set(a * 0.347, 0.057, 0.654);
-        ball(eye, ink, 0, 0, 0, 0.135, 0.158, 0.099);
-        ball(eye, mat("#ad5420"), 0, -0.013, 0.044, 0.108, 0.13, 0.074);
-        ball(eye, ink, 0, 0.012, 0.084, 0.085, 0.108, 0.053);
-        ball(eye, mat("#fff9df", "neon"), -0.034, 0.06, 0.116, 0.025);
-        ball(eye, cream, 0.041, -0.052, 0.111, 0.012);
+        if (sculpt) {
+          eye.position.set(a * 0.356, 0.066, 0.674);
+          eye.rotation.y = a * 0.49;
+          eye.rotation.x = 0.23;
+          mesh(eye, eyes[0], eyes[1], 0, 0, 0, [0.136, 0.152, 0.091]);
+        } else {
+          eye.position.set(a * 0.347, 0.057, 0.654);
+          ball(eye, ink, 0, 0, 0, 0.135, 0.158, 0.099);
+          ball(eye, mat("#ad5420"), 0, -0.013, 0.044, 0.108, 0.13, 0.074);
+          ball(eye, ink, 0, 0.012, 0.084, 0.085, 0.108, 0.053);
+          ball(eye, mat("#fff9df", "neon"), -0.034, 0.06, 0.116, 0.025);
+          ball(eye, cream, 0.041, -0.052, 0.111, 0.012);
+        }
         if (!vox)
           moving.push((t) => {
             const blink = (t + 1.6) % 4.7;
@@ -723,44 +776,55 @@ function world(renderer, s, W, H) {
               0.965 *
                 T.MathUtils.smoothstep(Math.abs(blink - 0.12), 0.018, 0.12);
           });
-        if (!vox && !low)
+        if (sculpt) {
+          const whiskers = new T.MeshBasicMaterial({
+            color: "#fff4de",
+            transparent: true,
+            opacity: 0.38,
+          });
           for (let j = 0; j < 3; j++) {
             const whisker = tube(
               head,
-              cream,
+              whiskers,
               [
-                [a * 0.24, -0.21 - j * 0.034, 0.946],
-                [a * 0.51, -0.196 - j * 0.064, 0.886],
-                [a * (0.88 - j * 0.047), -0.153 - j * 0.116, 0.805],
+                [a * 0.204, -0.204 - j * 0.027, 0.932],
+                [a * 0.465, -0.187 - j * 0.061, 0.906],
+                [a * (0.829 - j * 0.043), -0.145 - j * 0.111, 0.803],
               ],
-              0.0048,
+              0.004,
             );
             whisker.castShadow = false;
           }
-        ball(
+          const smile = [];
+          for (let j = 0; j <= 10; j++) {
+            const x = j * 0.016,
+              y = -0.286 - 0.042 * Math.sin((Math.PI * j) / 10);
+            smile.push([a * x, y, foxMuzzle(x, y) + 0.012]);
+          }
+          tube(head, boots, smile, 0.011);
+        }
+      }
+      if (sculpt) {
+        const nose = ball(head, ink, 0, -0.176, 1.119, 0.123, 0.082, 0.079);
+        nose.material = new T.MeshStandardMaterial({
+          color: "#201523",
+          roughness: 0.42,
+        });
+        tube(
           head,
           boots,
-          a * 0.384,
-          0.254,
-          0.595,
-          0.099,
-          0.025,
-          0.042,
-        ).rotation.z = -a * 0.24;
+          [
+            [0, -0.193, 1.157],
+            [0, -0.25, foxMuzzle(0, -0.25) + 0.012],
+            [0, -0.286, foxMuzzle(0, -0.286) + 0.012],
+          ],
+          0.012,
+        );
+      } else {
+        ball(head, cream, 0, -0.246, 0.677, 0.364, 0.215, 0.419);
+        ball(head, fur, 0, -0.101, 0.718, 0.251, 0.175, 0.332);
+        ball(head, ink, 0, -0.129, 1.055, 0.128, 0.088, 0.087);
       }
-      ball(head, cream, 0, -0.246, 0.677, 0.364, 0.215, 0.419);
-      ball(head, fur, 0, -0.101, 0.718, 0.251, 0.175, 0.332);
-      ball(head, ink, 0, -0.129, 1.055, 0.128, 0.088, 0.087);
-      tube(
-        head,
-        boots,
-        [
-          [-0.154, -0.307, 1.036],
-          [0, -0.329, 1.061],
-          [0.154, -0.307, 1.036],
-        ],
-        0.014,
-      );
       const path = new T.CatmullRomCurve3(
         [
           [0, 0.44, -0.58],
@@ -778,17 +842,24 @@ function world(renderer, s, W, H) {
       for (const tip of [false, true]) {
         const points = [],
           indices = [],
-          split = Math.round(sections * 0.72);
+          split = Math.round(sections * 0.77);
         for (let i = tip ? split : 0; i <= (tip ? sections : split); i++) {
           const t = i / sections,
             center = path.getPointAt(t);
           const radius =
-            0.145 * (1 - t) + 0.338 * Math.sin(Math.PI * t) + 0.002;
+            0.145 * (1 - t) + 0.351 * Math.sin(Math.PI * t) + 0.002;
           const start = points.length / 3;
           for (let j = 0; j < sides; j++) {
             const angle = (2 * Math.PI * j) / sides;
+            const tuft =
+              low || vox
+                ? 0
+                : Math.cos(j * Math.PI) *
+                  0.035 *
+                  Math.exp(-(((i - split) / 2) ** 2));
             const v = center
               .clone()
+              .addScaledVector(frames.tangents[i], tuft)
               .addScaledVector(frames.normals[i], radius * Math.cos(angle))
               .addScaledVector(frames.binormals[i], radius * Math.sin(angle));
             points.push(v.x, v.y, v.z);
@@ -805,14 +876,44 @@ function world(renderer, s, W, H) {
         g.computeVertexNormals();
         mesh(tail, g, tip ? cream : fur);
       }
+      if (s.scarf) {
+        const wool = mat(s.scarf);
+        if (vox) ball(p, wool, 0, 1.46, 0.17, 0.7, 0.21, 0.69);
+        else {
+          mesh(p, scarfWrap(), knitScarf(s.scarf));
+          const end = new T.Group();
+          p.add(end);
+          end.position.set(-0.483, 1.438, 0.597);
+          end.rotation.z = -0.37;
+          ball(p, wool, -0.509, 1.444, 0.619, 0.192, 0.197, 0.16);
+          box(end, wool, 0, -0.34, 0, 0.276, 0.715, 0.092);
+          for (const y of [-0.54, -0.605])
+            box(end, cream, 0, y, 0, 0.28, 0.028, 0.096);
+          for (let j = 0; j < 7; j++)
+            tube(
+              end,
+              j % 2 ? wool : cream,
+              [
+                [(j - 3) * 0.039, -0.676, 0],
+                [(j - 3) * 0.04, -0.767, 0.009],
+                [(j - 3) * 0.046, -0.831, 0.027],
+              ],
+              0.016,
+            );
+          moving.push(
+            (t) => (end.rotation.z = -0.37 - 0.049 * Math.sin(2.7 * t)),
+          );
+        }
+      }
       if (vox) voxelize(p);
       else {
         if (!low && n.material === "matte") {
-          const coats = new Set([fur, cream, boots]);
+          const coats = new Set([fur, cream, boots, painted]);
           for (const [i, part] of [p, head, tail].entries())
-            coatLayer(part, coats, tiny ? 490 : 1350, s.seed + i);
+            coatLayer(part, coats, tiny ? 690 : 1650, s.seed + i);
         }
         moving.push((t) => {
+          head.rotation.y = 0.108 * Math.sin(t * 0.84);
           head.rotation.z = 0.052 * Math.sin(t * 1.35);
           head.position.y = 2.19 + 0.016 * Math.sin(t * 2.15);
           tail.rotation.y = 0.118 * Math.sin(t * 1.76);
@@ -1177,6 +1278,7 @@ function world(renderer, s, W, H) {
     if (vox) voxelize(p);
   }
   const rt = new T.WebGLRenderTarget(W, H, {
+    depthTexture: new T.DepthTexture(W, H, T.UnsignedIntType),
     type: renderer.extensions.has("EXT_color_buffer_float")
       ? T.HalfFloatType
       : T.UnsignedByteType,
@@ -1185,6 +1287,9 @@ function world(renderer, s, W, H) {
     ortho = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const params = {
     frame: { value: rt.texture },
+    depthBuffer: { value: rt.depthTexture },
+    focus: { value: 0 },
+    lens: { value: s.focus ?? (foxPortrait && s.mode === "3d" ? 1 : 0) },
     px: { value: new T.Vector2(1 / W, 1 / H) },
     style: {
       value: s.mono
@@ -1217,6 +1322,8 @@ function world(renderer, s, W, H) {
     }
     if (renderer.domElement.width !== w || renderer.domElement.height !== h)
       renderer.setSize(w, h, false);
+    params.focus.value = camera.position.distanceTo(target);
+    params.lens.value = s.focus ?? (foxPortrait && s.mode === "3d" ? 1 : 0);
     uniforms.clock.value = t;
     uniforms.screenScale.value = Math.max(0.78, Math.min(w, h) / 600);
     sky.position.copy(camera.position);

@@ -109,11 +109,70 @@ function paintOriginal(c, k, s) {
           );
         }
       }
+      if (s.fox && s.scarf) {
+        c.save();
+        c.lineCap = "round";
+        path(
+          [
+            [-28, 11],
+            [-40, 47],
+          ],
+          s.scarf,
+          15,
+        );
+        for (let i = 0; i < 4; i++)
+          path(
+            [
+              [-45 + i * 3, 50],
+              [-48 + i * 3, 58],
+            ],
+            i % 2 ? light : s.scarf,
+            2.5,
+          );
+        for (const y of [37, 43])
+          path(
+            [
+              [-44, y - 2],
+              [-32, y + 2],
+            ],
+            light,
+            2,
+          );
+        oval(0, 11, 39, 13, s.scarf);
+        for (let x = -30; x <= 30; x += 10) {
+          const y = 18 - 0.005 * x * x;
+          path(
+            [
+              [x - 4, y],
+              [x, y - 4],
+              [x + 4, y],
+              [x, y + 4],
+            ],
+            light,
+          );
+          disk(x, y, 1.6, s.scarf);
+        }
+        c.restore();
+      }
       oval(0, -25, 55, 47, coat);
       for (const a of [-1, 1]) {
         if (s.fox) oval(a * 24, -3, 31, 16, light, -a * 0.5);
         oval(a * 12, -8, 17, 13, light);
         disk(a * 23, -28, 8.2, ink);
+        if (s.fox) {
+          disk(a * 23, -27, 6.8, "#b96421");
+          disk(a * 23, -29, 5.9, ink);
+          disk(a * 23 + 3, -25, 1.35, light);
+          for (let i = 0; i < 3; i++)
+            path(
+              [
+                [a * 21, -9 + i * 3],
+                [a * 54, -15 + i * 8],
+              ],
+              "#5140429e",
+              0.86,
+            );
+        }
         disk(a * 23 - 2, -30, 2.7, "#fff");
         if (s.cat)
           for (let k = 0; k < 3; k++)

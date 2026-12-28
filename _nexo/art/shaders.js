@@ -74,15 +74,27 @@ void main(){
  }
  gl_FragColor=vec4(col,1.-ice*.18);
 }`;
-const postFS = `uniform sampler2D frame;uniform vec2 px;uniform int style;varying vec2 coord;
+const postFS = `uniform sampler2D frame,depthBuffer;
+uniform float lens,focus;
+float depthAt(vec2 uv){return 18./(180.-texture2D(depthBuffer,uv).r*179.9);}
+uniform vec2 px;uniform int style;varying vec2 coord;
 vec3 bright(vec2 p){vec3 c=texture2D(frame,p).rgb;return c*smoothstep(.74,1.8,max(max(c.r,c.g),c.b));}
 void main(){
  vec2 u=coord;if(style==1)u=floor(u*vec2(225.,225.*px.x/px.y))/vec2(225.,225.*px.x/px.y);
  vec3 c=texture2D(frame,u).rgb,b=vec3(0.),blur=vec3(0.);
+ float z=depthAt(u);
+ float coc=lens*smoothstep(.15,.83,1.-focus/max(z,0.1));
+ float radius=min(px.x,px.y)*max(1.,.0043/min(px.x,px.y))*coc;
+ vec3 accum=c;float weight=1.;
  for(int i=0;i<12;i++){
  float a=float(i)*2.39996;vec2 d=vec2(cos(a),sin(a));
  b+=bright(u+d*(.002+.0017*float(i))*vec2(1.,px.y/px.x));
- blur+=texture2D(frame,u+d*px*3.).rgb;
+ if(style==2)blur+=texture2D(frame,u+d*px*3.).rgb;
+ if(coc>.01){
+   vec2 offset=d*radius*sqrt((float(i)+.5)/12.)*px/min(px.x,px.y);
+   float w=smoothstep(focus*1.04,focus*1.35,depthAt(u+offset));
+   accum+=texture2D(frame,u+offset).rgb*w;weight+=w;
+ }
  }
  if(style!=1 && style!=4 && style!=5){
    vec3 l=texture2D(frame,u-vec2(px.x,0.)).rgb,r=texture2D(frame,u+vec2(px.x,0.)).rgb;
@@ -91,6 +103,7 @@ void main(){
    float x=length(l-r),y=length(up-down);
    c=mix(c,mix(h,v,x/(x+y+.0001)),.37*smoothstep(.09,.42,max(x,y)));
  }
+ c=mix(c,accum/weight,smoothstep(.01,.25,coc));
  c+=b*(style==3?.089:.036);
  if(style==2)c=mix(c,blur/12.,.65)+.035*fract(sin(dot(gl_FragCoord.xy,vec2(12.,74.)))*4321.);
  if(style==3)c*=vec3(1.35,.8,1.48);
