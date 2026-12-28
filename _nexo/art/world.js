@@ -21,13 +21,21 @@ function world(renderer, s, W, H) {
       !s.snow &&
       !s.aurora
     );
+  const foxPortrait = s.nodes.length === 1 && s.nodes[0].type === "fox";
+  const framing = foxPortrait ? Math.max(1, s.nodes[0].scale) : 1;
   const target = V(
       0,
-      s.nodes.length === 1 && s.nodes[0].type === "planet" ? 3.65 : 1.89,
+      s.nodes.length === 1 && s.nodes[0].type === "planet"
+        ? 3.65
+        : foxPortrait
+          ? 1.72 * framing
+          : 1.89,
       0,
     ),
     poses = {
-      front: [0.4, 2.52, 9.3],
+      front: foxPortrait
+        ? [0.55, 2.38 * framing, 6.65 * framing]
+        : [0.4, 2.52, 9.3],
       side: [8, 3, 3.3],
       high: [4, 10, 5],
       low: [-2, 0.55, 7],
@@ -38,16 +46,21 @@ function world(renderer, s, W, H) {
     camera.position
       .sub(target)
       .multiplyScalar(
-        Math.max(1, (H / W) * 0.89, s.nodes.length > 1 ? 1.26 : 1),
+        Math.max(
+          1,
+          (H / W) * (foxPortrait ? 1.08 : 0.89),
+          s.nodes.length > 1 ? 1.26 : 1,
+        ),
       )
       .add(target);
   camera.lookAt(target);
-  const sun = V(-0.49, night ? 0.245 : warm ? 0.205 : 0.31, -1).normalize();
+  const sun = V(-0.39, night ? 0.188 : warm ? 0.205 : 0.31, -1).normalize();
   const uniforms = {};
   for (const [k, v] of Object.entries({
     clock: 0,
+    screenScale: 1,
     zenith: C(night ? "#07102c" : warm ? "#49366a" : "#1256ae"),
-    horizon: C(night ? "#494574" : warm ? "#ff9b64" : "#91d7f0"),
+    horizon: C(night ? "#343363" : warm ? "#ff9b64" : "#91d7f0"),
     sunDir: sun,
     night: +night,
     lightTint: C(night ? "#c5eaff" : warm ? "#ffae65" : "#fff4cf"),
@@ -72,7 +85,7 @@ function world(renderer, s, W, H) {
   if (!space)
     scene.fog = new T.FogExp2(
       uniforms.horizon.value,
-      s.fog ? 0.082 : night ? 0.029 : 0.024,
+      s.fog ? 0.082 : night ? 0.036 : 0.024,
     );
   scene.add(
     new T.HemisphereLight(
@@ -103,6 +116,11 @@ function world(renderer, s, W, H) {
   );
   rim.position.copy(sun);
   scene.add(rim);
+  if (s.fox) {
+    const fill = new T.DirectionalLight("#ffdfc3", night ? 1.55 : 0.75);
+    fill.position.set(3, 3, 5);
+    scene.add(fill);
+  }
   const env = canvas(128, 64),
     ec = env.getContext("2d"),
     gradient = ec.createLinearGradient(0, 0, 0, 64);
@@ -292,6 +310,8 @@ function world(renderer, s, W, H) {
           vertexColors: true,
           flatShading: low,
           roughness: 1,
+          bumpMap: low ? null : surfaceTexture(s.seed, noise),
+          bumpScale: s.snow ? 0.021 : 0.045,
         }),
       ).castShadow = false;
     }
@@ -314,10 +334,17 @@ function world(renderer, s, W, H) {
         }),
       ).castShadow = false;
     }
+    if (foxPortrait && s.snow && !s.water && !low && !vox)
+      tracks(scene, random(s.seed));
     const blocks = [],
       lamps = [],
-      trees = [];
-    for (let i = 0; i < (tiny ? 130 : 285); i++) {
+      trees = [],
+      trunks = [];
+    for (
+      let i = 0;
+      i < (s.city || vox || low ? (tiny ? 130 : 285) : tiny ? 90 : 168);
+      i++
+    ) {
       const x = (rand() - 0.5) * 46,
         z = (rand() - 0.5) * 46,
         y = terrain(x, z);
@@ -358,6 +385,19 @@ function world(renderer, s, W, H) {
           ]);
       } else if (s.wood || s.mountain || s.snow) {
         let h = 0.4 + rand() * 1.43;
+        if (!vox && !low) {
+          h *= s.wood ? 2.45 : 1.55;
+          trees.push([x, y - 0.08, z, h, h, h]);
+          trunks.push([
+            x,
+            y + 0.12 * h - 0.08,
+            z,
+            0.042 * h,
+            0.42 * h,
+            0.042 * h,
+          ]);
+          continue;
+        }
         for (let j = 0; j < 3; j++)
           trees.push([
             x,
@@ -377,7 +417,32 @@ function world(renderer, s, W, H) {
       lamps,
     );
     if (lit) lit.castShadow = false;
-    batch(vox ? boxG : coneG, mat("#fff"), trees);
+    if (!vox && !low && trees.length) {
+      if (s.wood || s.snow) {
+        for (const [x, z, h] of [
+          [-4, -2.8, 3.8],
+          [4.4, -3.6, 4.35],
+          [-5.65, -5.7, 3.2],
+          [3.3, -5.6, 2.67],
+          [-3.4, -6.8, 2.4],
+        ]) {
+          const y = terrain(x, z);
+          if (y < 0) continue;
+          trees.push([x, y - 0.07, z, h, h, h]);
+          trunks.push([x, y + 0.11 * h, z, 0.042 * h, 0.43 * h, 0.042 * h]);
+        }
+      }
+      batch(boxG, mat("#362227"), trunks);
+      batch(
+        evergreen(s.snow, tiny),
+        new T.MeshStandardMaterial({
+          vertexColors: true,
+          side: T.DoubleSide,
+          roughness: 1,
+        }),
+        trees,
+      );
+    } else batch(vox ? boxG : coneG, mat("#fff"), trees);
   }
   function particles(parent, count, tint, kind) {
     const geo = new T.BufferGeometry(),
@@ -391,6 +456,7 @@ function world(renderer, s, W, H) {
     const material = new T.ShaderMaterial({
       uniforms: {
         tint: { value: C(tint) },
+        screenScale: uniforms.screenScale,
         size: { value: local ? (smoke ? 110 : 21) : rain ? 24 : 15 },
         rain: { value: +rain },
       },
@@ -398,7 +464,7 @@ function world(renderer, s, W, H) {
       depthWrite: false,
       blending: smoke ? T.NormalBlending : T.AdditiveBlending,
       vertexShader:
-        "uniform float size;void main(){vec4 p=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;gl_PointSize=clamp(size/max(.1,-p.z),1.,46.);}",
+        "uniform float size,screenScale;void main(){vec4 p=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;gl_PointSize=clamp(screenScale*size/max(.1,-p.z),1.,46.*screenScale);}",
       fragmentShader:
         "uniform vec3 tint;uniform float rain;void main(){vec2 q=gl_PointCoord-.5;q.x*=1.+rain*5.;gl_FragColor=vec4(tint,1.-smoothstep(.0,.5,length(q)));}",
     });
@@ -598,12 +664,19 @@ function world(renderer, s, W, H) {
       );
     if (k === "fox") {
       // Local +Z points toward the muzzle. Only the scene graph sets the pose.
-      const fur = mat(n.color || "#e66721", n.material);
+      const fur = mat(
+        n.color === "#e78a36" ? "#ef6618" : n.color || "#e66721",
+        n.material,
+      );
+      const tail = new T.Group();
+      tail.name = "foxTail";
+      p.add(tail);
       const cream = mat("#fff0d3"),
         boots = mat("#40262a"),
         ink = mat("#180f1a");
       const head = new T.Group();
       p.add(head);
+      head.name = "foxHead";
       head.position.set(0, 2.19, 0.32);
       ball(p, fur, 0, 0.81, -0.19, 0.67, 0.82, 0.79);
       ball(p, fur, 0, 1.31, 0.13, 0.61, 0.8, 0.58).rotation.x = 0.29;
@@ -621,7 +694,7 @@ function world(renderer, s, W, H) {
         ear.position.set(a * 0.56, 0.65, -0.04);
         ear.rotation.z = -a * 0.37;
         ear.rotation.x = -0.14;
-        cone(ear, boots, 0, 0.13, 0, 0.4, 1.04).scale.z = 0.244;
+        cone(ear, boots, 0, 0.13, 0, 0.4, 1.04).scale.z = 0.31;
         cone(ear, fur, 0, 0.02, 0.018, 0.406, 0.91).scale.z = 0.25;
         cone(ear, mat("#aa4641"), 0, 0.096, 0.142, 0.258, 0.64).scale.z = 0.117;
         ball(
@@ -634,8 +707,36 @@ function world(renderer, s, W, H) {
           0.245,
           0.31,
         ).rotation.z = a * 0.29;
-        ball(head, ink, a * 0.347, 0.04, 0.65, 0.105, 0.138, 0.082);
-        ball(head, cream, a * 0.347 - 0.023, 0.09, 0.722, 0.032);
+        const eye = new T.Group();
+        head.add(eye);
+        eye.position.set(a * 0.347, 0.057, 0.654);
+        ball(eye, ink, 0, 0, 0, 0.135, 0.158, 0.099);
+        ball(eye, mat("#ad5420"), 0, -0.013, 0.044, 0.108, 0.13, 0.074);
+        ball(eye, ink, 0, 0.012, 0.084, 0.085, 0.108, 0.053);
+        ball(eye, mat("#fff9df", "neon"), -0.034, 0.06, 0.116, 0.025);
+        ball(eye, cream, 0.041, -0.052, 0.111, 0.012);
+        if (!vox)
+          moving.push((t) => {
+            const blink = (t + 1.6) % 4.7;
+            eye.scale.y =
+              0.035 +
+              0.965 *
+                T.MathUtils.smoothstep(Math.abs(blink - 0.12), 0.018, 0.12);
+          });
+        if (!vox && !low)
+          for (let j = 0; j < 3; j++) {
+            const whisker = tube(
+              head,
+              cream,
+              [
+                [a * 0.24, -0.21 - j * 0.034, 0.946],
+                [a * 0.51, -0.196 - j * 0.064, 0.886],
+                [a * (0.88 - j * 0.047), -0.153 - j * 0.116, 0.805],
+              ],
+              0.0048,
+            );
+            whisker.castShadow = false;
+          }
         ball(
           head,
           boots,
@@ -702,9 +803,26 @@ function world(renderer, s, W, H) {
         g.setAttribute("position", new T.Float32BufferAttribute(points, 3));
         g.setIndex(indices);
         g.computeVertexNormals();
-        mesh(p, g, tip ? cream : fur);
+        mesh(tail, g, tip ? cream : fur);
       }
       if (vox) voxelize(p);
+      else {
+        if (!low && n.material === "matte") {
+          const coats = new Set([fur, cream, boots]);
+          for (const [i, part] of [p, head, tail].entries())
+            coatLayer(part, coats, tiny ? 490 : 1350, s.seed + i);
+        }
+        moving.push((t) => {
+          head.rotation.z = 0.052 * Math.sin(t * 1.35);
+          head.position.y = 2.19 + 0.016 * Math.sin(t * 2.15);
+          tail.rotation.y = 0.118 * Math.sin(t * 1.76);
+        });
+      }
+      if (!s.water && !space) {
+        contactPatch(p, 0.18, 0, 4.55, 2.96, 0.68);
+        contactPatch(p, 0, 0.62, 1.98, 0.97, 0.72);
+        contactPatch(p, 1.04, -0.53, 1.9, 1.78, 0.44);
+      }
       continue;
     }
     if (
@@ -1100,6 +1218,7 @@ function world(renderer, s, W, H) {
     if (renderer.domElement.width !== w || renderer.domElement.height !== h)
       renderer.setSize(w, h, false);
     uniforms.clock.value = t;
+    uniforms.screenScale.value = Math.max(0.78, Math.min(w, h) / 600);
     sky.position.copy(camera.position);
     for (const f of moving) f(t);
     camera.updateMatrixWorld();

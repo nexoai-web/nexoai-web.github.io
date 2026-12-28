@@ -3,7 +3,7 @@ import {readFileSync,writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 process.chdir(fileURLToPath(new URL('.',import.meta.url)));
 const read = path => readFileSync(path,'utf8');
-const parts = ['start','plan','legacy','sprites','shaders','world','ui'];
+const parts = ['start','plan','legacy','sprites','shaders','details','world','ui'];
 const input = parts.map(id=>read(id+'.js')).join('\n');
 const result=await build({stdin:{contents:input,resolveDir:process.cwd()},bundle:true,
   minify:true,format:'iife',globalName:'NexoStudio',write:false});

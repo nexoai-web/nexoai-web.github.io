@@ -10,19 +10,34 @@ vec3 sky(vec3 d){
  vec3 extinction=exp(-vec3(.11,.23,.49)/(y+.08));
  vec3 col=mix(zenith,horizon,exp(-4.*y))+.16*(1.-night)*(1.-extinction)*(1.+mu*mu);
  float mie=.09/pow(max(.01,1.82-1.8*mu),1.5);
- col+=lightTint*(.028*mie+6.*smoothstep(.9982,.9986,mu));
  vec2 p=d.xz/(abs(d.y)+.18);
  if(night>.1){
  float band=exp(-abs(d.x+.34*d.y-.25)*6.);
  col+=vec3(.21,.115,.39)*band*pow(fbm(p*2.7),2.)*(1.+space);
- vec2 grid=p*127.;col+=smoothstep(.993,1.,hash(floor(grid)))*exp(-25.*dot(fract(grid)-.5,fract(grid)-.5))*2.;
+ vec2 grid=vec2(atan(d.x,d.z)*123.505,d.y*123.505);
+ float lum=hash(floor(grid));
+ vec2 diff=fract(grid)-.5;
+ col+=smoothstep(.979,1.,lum)*exp(-19.*dot(diff,diff))*1.9;
  }
- if(aurora>.5){for(int i=0;i<9;i++){
- float h=float(i)*.055;
- float a=d.y-.26-h*.35-.09*sin(d.x*7.+clock*.28+h)-.08*sin(d.z*13.+h*3.);
- col+=mix(vec3(.015,.87,.52),vec3(.47,.12,.95),smoothstep(.0,.37,a+h))*
- exp(-abs(a)*13.)*.18*noise2(vec2(d.x*145.+h*8.,d.z*60.+clock*.3));
- }}
+ if(aurora>.5){
+ float u=d.x+.44*d.z;
+ for(int i=0;i<3;i++){
+  float h=float(i);
+  float q=u*3.1+h*4.05+clock*.065;
+  float edge=.13+.072*h+.055*sin(q*2.2)+.034*sin(q*4.3)+.014*sin(q*7.+d.z*3.);
+  float a=d.y-edge;
+  float strands=noise2(vec2(u*211.+a*13.,h+clock*.14))*.52+noise2(vec2(q*15.,h))*.48;
+  float intensity=smoothstep(-.012,.013,a)*exp(-max(0.,a)*13.)*(.065+.73*strands*strands);
+  col+=mix(vec3(.012,.98,.59),vec3(.43,.11,.99),smoothstep(.01,.16,a))*intensity;
+ }
+ }
+ float rad=length(d-sunDir);
+ col+=lightTint*(.011*mie+.11*exp(-16.*rad));
+ if(rad<.059){
+   float sea=fbm((d.xy-sunDir.xy)*69.);
+   float level=night>.5?mix(.46,1.58,smoothstep(.22,.67,sea)):5.;
+   col=mix(col,lightTint*level,1.-smoothstep(.054,.059,rad));
+ }
  if(space<.5){
  float cloud=fbm(p*1.6+clock*.009);col=mix(col,horizon*.7,smoothstep(.55,.88,cloud)*(.42+storm*.5)*smoothstep(.0,.15,y));
  float ray=0.;for(int i=0;i<7;i++)ray+=smoothstep(.48,.75,noise2(mix(p,sunDir.xz/(sunDir.y+.18),float(i)*.115)*6.));
@@ -68,6 +83,13 @@ void main(){
  float a=float(i)*2.39996;vec2 d=vec2(cos(a),sin(a));
  b+=bright(u+d*(.002+.0017*float(i))*vec2(1.,px.y/px.x));
  blur+=texture2D(frame,u+d*px*3.).rgb;
+ }
+ if(style!=1 && style!=4 && style!=5){
+   vec3 l=texture2D(frame,u-vec2(px.x,0.)).rgb,r=texture2D(frame,u+vec2(px.x,0.)).rgb;
+   vec3 up=texture2D(frame,u-vec2(0.,px.y)).rgb,down=texture2D(frame,u+vec2(0.,px.y)).rgb;
+   vec3 h=(l+r)*.5,v=(up+down)*.5;
+   float x=length(l-r),y=length(up-down);
+   c=mix(c,mix(h,v,x/(x+y+.0001)),.37*smoothstep(.09,.42,max(x,y)));
  }
  c+=b*(style==3?.089:.036);
  if(style==2)c=mix(c,blur/12.,.65)+.035*fract(sin(dot(gl_FragCoord.xy,vec2(12.,74.)))*4321.);

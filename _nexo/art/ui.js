@@ -212,7 +212,7 @@ function show(body, source) {
           "3D недоступно на этом устройстве. Показан рисунок 2D.";
       }
     }
-    const image = render(s);
+    const image = small() ? render(s, ...dims(s, 864)) : render(s);
     cv.width = image.width;
     cv.height = image.height;
     ctx.drawImage(image, 0, 0);
