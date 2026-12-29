@@ -1,0 +1,7 @@
+Nexo Paint downloads these files from Hugging Face to the visitor's browser. Weights are not stored in this repository.
+- DreamShaper 8 LCM (Lykon), ONNX export skillsafeai/dreamshaper-8-lcm-onnx-webgpu: CreativeML Open RAIL-M (use restrictions apply)
+- SDXS-512-DreamShaper (IDKiro), ONNX export skillsafeai/sdxs-512-dreamshaper-onnx-webgpu: CreativeML Open RAIL++-M (use restrictions apply)
+- realesr-general-x4v3 (Real-ESRGAN), ONNX export CoderViking: BSD-3-Clause
+- OPUS-MT ru-en (Helsinki-NLP), ONNX export Xenova: model card lists Apache-2.0 and CC-BY-4.0
+- CLIP ViT-L/14 tokenizer (OpenAI), files from Xenova/clip-vit-large-patch14: that repository states no licence
+Runtime in this folder: onnxruntime-web 1.31.1 (MIT), transformers.js 4.4.0 (Apache-2.0)
