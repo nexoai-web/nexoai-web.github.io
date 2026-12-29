@@ -1,5 +1,5 @@
 // Page: network first, cached copy when offline. Models: cache first, they change only with the version below.
-const CACHE='nexo-fusion-01';
+const CACHE='nexo-dialogue-c076a8e-1';
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.add('./')).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('nexo-')&&x!=='nexo-paint-models'&&x!==CACHE).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{

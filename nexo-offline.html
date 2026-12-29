@@ -1151,7 +1151,10 @@ function calc(source,env){
    if(op==='*')left=fraction(a*c,b*d);
    if(op==='/')left=fraction(a*d,b*c);
    if(op==='**'){
-    if(d!==1n||c< -16n||c>16n)throw Error('показатель должен быть целым от −16 до 16');
+    if(d!==1n||c< -512n||c>512n)throw Error('показатель должен быть целым от −512 до 512');
+    // The base fraction is reduced. Reject large powers before computing a GCD.
+    const maxBits=Math.max((a<0n?-a:a).toString(2).length,b.toString(2).length);
+    if((maxBits-1)*Math.abs(Number(c))>=512)throw Error('слишком большое число');
     left=c<0n?fraction(b**(-c),a**(-c)):fraction(a**c,b**c);
    }
    if(op==='//'||op==='%'){
@@ -1997,7 +2000,7 @@ const examples=[
  [/дубликат|повторяющ|duplicate/,'unique','items','return list(dict.fromkeys(items))','return [...new Set(items)];','[4, 4, 2]','[4, 2]'],
  [/сортир|sort (?:a |an )?(?:list|array)/,'sort_numbers','items','return sorted(items)','return [...items].sort((a, b) => a - b);','[10, 4, 2]','[2, 4, 10]'],
  [/средн|average|mean/,'average','items','if not items:\n    raise ValueError("Empty list")\nreturn sum(items) / len(items)','if (!items.length) throw new RangeError("Empty array");\nreturn items.reduce((a, b) => a + b, 0) / items.length;','[2, 4, 6]','4'],
- [/развер|перевер|reverse/,'reverse_text','text','return text[::-1]','return [...text].reverse().join("");','"abc"','cba'],
+ [/развер|перевер|разворач|переворач|reverse/,'reverse_text','text','return text[::-1]','return [...text].reverse().join("");','"abc"','cba'],
  [/сумм.*(?:массив|списк)|sum.*(?:array|list)/,'total','items','return sum(items)','return items.reduce((a, b) => a + b, 0);','[2, 4, 6]','12'],
  [/четност|четное|even/,'is_even','n','return n % 2 == 0','return n % 2 === 0;', '8','True'],
  [/складыв|сложени|сумм|сложить|adds? |sum /,'add','a, b','return a + b','return a + b;','2, 3','5'],
@@ -2049,7 +2052,7 @@ function parseFact(source){
  if(!text||text.length>220||(!task&&/\?$/.test(source)))return;
  for(const [key,re] of slots){
   const found=text.match(re);
-  if(found&&(task||!['цвет','слово','число','проект'].includes(key)||/^(?:мой|мое|моё|my |я люблю)/i.test(text)))return [key,found[1].trim()];
+  if(found&&(task||/^(?:кодовое|секретное) слово\s*[-—:=]/i.test(text)||!['цвет','слово','число','проект'].includes(key)||/^(?:мой|мое|моё|my |я люблю)/i.test(text)))return [key,found[1].trim()];
  }
  if(task){
   const kv=text.match(/^([\p{L}\d _-]{1,48}?)\s*(?:[:=—]| - )\s*(.+)$/u);
@@ -2076,7 +2079,7 @@ function memory(raw,chat){
  const items=list.map(parseFact).filter(Boolean);
  if(items.length&&items.length===list.length){
   for(const [key,v] of items)f.set(key,v);
-  return reply((en?'Remembered in this chat — ':'Запомнил в этом чате — ')+items.map(([k,v])=>en?v:k+' — '+v).join(', ')+'.',null,{facts:[...f].slice(-60)});
+  return reply((en?'Remembered in this chat — ':'Запомнил в этом чате — ')+items.map(([k,v])=>en?v:(k==='слово'?'кодовое слово':k)+' — '+v).join(', ')+'.',null,{facts:[...f].slice(-60)});
  }
  if(/^(?:что (?:ты )?(?:обо мне )?(?:помнишь|запомнил|знаешь)(?: обо мне)?|что я просил запомнить|покажи память|what do you remember(?: about me)?)$/.test(q)){
   return reply([...f].map(([k,v])=>k+' — '+v).join('\n')||(en?'No saved facts in this chat.':'В этом чате пока нет сохранённых фактов.'));
@@ -9421,7 +9424,89 @@ function nexoVerify(question,answer){
  if(q.length>=3&&w.length>=5&&!q.some(x=>w.some(y=>nexoMind.same(x,y))))issues.push('ответ не связан с вопросом');
  return issues;
 }
+// Local follow-ups are limited to the immediately preceding turn, within the current chat.
+const nexoQuantities=(()=>{
+ const units=[
+  [/^(?:миллисекунд(?:а|у|е|ах|ы)?|мс)$/,'мс',1n],
+  [/^(?:секунд(?:а|у|е|ах|ы)?|сек|с)$/,'с',1000n],
+  [/^(?:минут(?:а|у|е|ах|ы)?|мин)$/,'мин',60000n],
+  [/^(?:час(?:а|ов|ах|е)?|ч)$/,'ч',3600000n],
+  [/^(?:день|дн(?:я|ей|ях|е|и)|сутки|суток|сутках)$/,'сут',86400000n],
+  [/^недел(?:ю|я|и|ь|ях|е)$/,'нед',604800000n]
+ ];
+ const count={одна:1,один:1,одной:1,одном:1,одних:1,половина:'0.5',полтора:'1.5',полторы:'1.5',два:2,две:2,двух:2,три:3,трех:3,четыре:4,четырех:4,пять:5,пяти:5,шесть:6,шести:6,семь:7,семи:7,восемь:8,восьми:8,девять:9,девяти:9,десять:10,десяти:10};
+ const unit=s=>units.findIndex(([re])=>re.test(s));
+ const value=s=>/^\d{1,20}(?:[.,]\d{1,8})?$/.test(s)?s.replace(',','.'):Object.hasOwn(count,s)?String(count[s]):undefined;
+ function parse(s){
+  const words=s.split(' '),src=unit(words.pop());
+  if(src<0||words.length>1)return;
+  const amount=words.length?value(words[0]):'1';
+  return amount?{src,amount}:undefined;
+ }
+ function convert(q,prior){
+  let a,tar,m;
+  if((m=q.match(/^сколько ([а-я]+) (?:в|во|за) (.+)$/))) {a=parse(m[2]);tar=unit(m[1])}
+  else if((m=q.match(/^(?:переведи |пересчитай |сколько )?(.+?) (?:в|это сколько|равно) ([а-я]+)$/))) {a=parse(m[1]);tar=unit(m[2])}
+  if((!a||tar<0||tar==null)&&prior?.kind==='time'){
+    if((m=q.match(/^(?:в )?([а-я]+)$/))&&unit(m[1])>=0){a=prior;tar=unit(m[1])}
+    else if((m=q.match(/^(?:в |за )?(.+)$/))&&(a=parse(m[1])))tar=prior.dst;
+  }
+  if(!a||tar==null||tar<0)return;
+  const {src,amount}=a,[n,d]=calc(amount,new Map()),[,from,v]=units[src],[,to,w]=units[tar];
+  const [x,y]=fraction(n*v,d*w);
+  let b=y;while(b%2n===0n)b/=2n;while(b%5n===0n)b/=5n;
+  let answer=display([x,y]);
+  if(y!==1n&&b===1n){
+   let rem=x%y;answer=String(x/y)+',';
+   while(rem){rem*=10n;answer+=rem/y;rem%=y}
+  }
+  const short=answer+' '+to;
+  const factors=[];
+  for(let i=Math.min(src,tar);i<Math.max(src,tar);i++)factors.push(units[i+1][2]/units[i][2]);
+  const ratio=factors.reverse().join(' × ');
+  return {short,steps:amount.replace('.',',')+' '+from+' = '+short+(ratio?'\n'+amount.replace('.',',')+(v>w?' × '+ratio:' ÷ ('+ratio+')')+' = '+answer:''),meta:{kind:'time',src,dst:tar,amount}};
+ }
+ function power(q,prior){
+  let m=q.match(/^([+-]?\d{1,25}(?:[.,]\d{1,10})?)\s*(?:\^|\*\*|в степени |в степень |в |во )\s*([+-]?\d{1,5})(?:-?(?:ю|й|ой|ую))?(?: степени| степень)?$/);
+  if(m&&/ (?:в|во) [+-]?\d+$/.test(q))return;
+  if(!m&&(m=q.match(/^([+-]?\d{1,25}(?:[.,]\d{1,10})?) (?:в|во) (квадрат[е]?|куб[е]?|второй степени|третьей степени|десятой степени)$/))){
+   m[2]=/куб|трет/.test(m[2])?'3':/десят/.test(m[2])?'10':'2'
+  }
+  if(!m&&prior?.kind==='power'){
+   const t=q.match(/^(?:в степени|в степень|в|во) ([+-]?\d{1,5})(?:-?(?:ю|й|ой|ую))?(?: степени| степень)?$/);
+   if(t)m=[q,prior.base,t[1]];
+  }
+  if(!m)return;
+  const base=m[1],exp=Number(m[2]),term=(base.startsWith('-')&&!/\^|\*\*/.test(q))?'('+base+')':base;
+  try{
+   const short=display(calc(term+'**'+exp,new Map()));
+   const formula=term+'^'+exp;
+   const expanded=term.startsWith('-')?'':exp>=2&&exp<=5?Array(exp).fill(term).join(' × '):exp<0?'1 / ('+term+'^'+(-exp)+')':'';
+   return {short,steps:formula+' = '+(expanded?expanded+' = ':'')+short,meta:{kind:'power',base}};
+  }catch(e){return {short:'Проверь выражение. '+e.message+'.'}}
+ }
+ return (raw,chat)=>{
+  if(raw.length>255)return;
+  const base=raw.toLowerCase().replaceAll('ё','е').replaceAll('−','-').trim().replace(/[.?!]+$/,'').replace(/\s+/g,' ');
+  const q=base.replace(/^(?:а |теперь |и |пожалуйста,? |кратко[,:]? |только ответ[,:]? )+/,'');
+  const prev=chat.turns.length>(chat.startAt||0)?chat.turns.at(-1)?.meta?.quantity:null;
+  const result=convert(q,prev)||power(q.replace(/^(?:сколько будет |чему равно |чему равен |возведи |вычисли |посчитай |реши )/,''),prev);
+  if(!result)return;
+  const {short,steps,meta}=result;
+  return response('math',chat.brief||!steps||/^(кратко|только ответ)/.test(base)?short:short+'\n\n'+steps,short,{quantity:meta})
+ }
+})();
 function nexoFirst(q,chat,deep){
+ const follow=chat.turns.length>(chat.startAt||0)?chat.turns.at(-1)?.meta:null;
+ const clean=(nexoGreeting(q)?.rest||q).trim();
+ if(follow?.example!=null&&/^(?:а |теперь |и )*(?:покажи пример|дай пример|пример(?: использования)?|как (?:это )?использовать|покажи вызов|show an example)[?!.]*$/i.test(clean)){
+  const result=programming(follow.js?'javascript':'python',follow);
+  if(result){result.text=result.short=result.text.split('\n\n').at(-1);return result}
+ }
+ if(/^(?:запомни|забудь|напомни|какое (?:у меня |мое |моё )?(?:кодовое|секретное) слово|кодовое слово|секретное слово)(?:[ ,:?.!]|$)/i.test(clean)){
+  const remembered=memory(clean,chat);if(remembered)return remembered;
+ }
+ const quick=nexoQuantities(clean,chat);if(quick)return quick;
  if(nexoGreeting(q)||!/```|print\s*\(/.test(q)&&instruction(q))return;
  return nexoMind.answer(q,chat,deep);
 }
@@ -9544,7 +9629,7 @@ function offlineChat(d,signal){
   function finish(response){
    if(!response.trim()){line({error:'Модель завершила генерацию без текста.'});close();return}
    if(reply?.changes)Object.assign(chat,reply.changes);
-   const meta=reply?{order:reply.order,place:reply.place,example:reply.example,js:reply.js,codeName:reply.codeName,withoutZeros:reply.withoutZeros,scene:reply.scene,paint:reply.paint&&{...reply.paint,auto:undefined}}:undefined;
+   const meta=reply?{quantity:reply.quantity,order:reply.order,place:reply.place,example:reply.example,js:reply.js,codeName:reply.codeName,withoutZeros:reply.withoutZeros,scene:reply.scene,paint:reply.paint&&{...reply.paint,auto:undefined}}:undefined;
    chat.turns.push({question:original,response,model:source,mode,attachment:d.attachment||'',story:reply?.story,meta});
    saved.chats=[chat,...saved.chats.filter(c=>c.id!==chat.id)];persist();
    line({done:true});close();
